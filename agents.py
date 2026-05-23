@@ -1,0 +1,77 @@
+from langchain.agents import create_agent
+# pyrefly: ignore [missing-import]
+from langchain_groq import ChatGroq
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.output_parsers import StrOutputParser
+from tools import web_search, scrape_url
+from dotenv import load_dotenv
+import os
+
+load_dotenv()
+
+# model setup
+llm = ChatGroq(
+    model_name="llama-3.1-8b-instant",
+    temperature=0.3,
+    api_key=os.getenv("GROQ_API_KEY")
+)
+
+# 1st agent
+def build_search_agent():
+    return create_agent(
+        model=llm,
+        tools=[web_search]
+    )
+
+# 2nd agent
+def build_reader_agent():
+    return create_agent(
+        model=llm,
+        tools=[scrape_url]
+    )
+
+# writer chain
+writer_prompt = ChatPromptTemplate.from_messages([
+    ("system", "You are an expert research writer. Write clear, structured and insightful reports."),
+    ("human", """
+Write a detailed research report on the topic below.
+
+Topic:
+{topic}
+
+Research Gathered:
+{research}
+
+Structure the report as:
+- Introduction
+- Key Findings (minimum 3 well-explained points)
+- Conclusion
+- Sources (List all URLs found in the research)
+
+Be detailed, factual and professional.
+""")
+])
+
+writer_chain = writer_prompt | llm | StrOutputParser()
+
+# critic chain
+critic_prompt = ChatPromptTemplate.from_messages([
+    ("system", "You are a strict research critic. Evaluate the report and identify errors, weak points, or areas needing improvement."),
+    ("human", """
+Critically review the research report below.
+
+Report:
+{report}
+
+Check for:
+- factual accuracy
+- logical errors
+- weak analysis
+- missing details
+- poor structure
+
+Provide specific, actionable feedback to improve the report.
+""")
+])
+
+critic_chain = critic_prompt | llm | StrOutputParser()
